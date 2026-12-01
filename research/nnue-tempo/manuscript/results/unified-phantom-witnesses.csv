@@ -1,0 +1,6 @@
+regime,parent_fen,move_better_black,move_worse_black,black_wdl_h,black_wdl_l,sf12_h,sf12_l,sf141_h,sf141_l,sf18_rel_h,sf18_rel_l,sf18_big_raw_h,sf18_big_raw_l,sf18_nothreats_h,sf18_nothreats_l,threats_h,threats_l,note
+capture_promotion_4p,8/8/8/8/8/1k6/6p1/K3Q3 w - - 0 1,e1f1,e1e4,1,0,-159,-133,-2403,77,-1266,-103,-1131,-236,-1679,-1389,4,2,Qf1 guards g1 but allows ...gxf1=Q# (Black wins); Qe4 draws
+pinned_phantom_fork_4p,8/8/8/8/8/4n2k/R7/K7 w - - 0 1,a2a6,a2a3,0,-1,-15,-13,-12,-10,29,-90,9,-111,-7,-6,2,4,Ra3 creates geometric fork square c2 with Ka1/Ne3 yet pins Ne3 to Kh3 and wins
+counter_promotion_5p,8/4P1K1/8/k7/8/8/5Np1/8 w - - 0 1,f2d3,f2h1,1,0,-138,-221,602,443,188,322,163,309,163,-1313,0,2,"Nh1 permits ...gxh1=Q, refuted by e8=Q draw; Nd3 loses"
+pawn_defended_fork_5p,8/1K6/8/1R6/3Pn3/8/8/3k4 w - - 0 1,b5f5,b5b3,0,-1,-198,-146,-960,-804,-1184,-982,-1171,-982,-1171,-990,0,2,White pawn defends empty fork square; invisible to FullThreats (& occupied)
+pawn_defended_skewer_5p,8/r7/8/3K4/k6P/4B3/8/8 w - - 0 1,e3d2,e3g5,1,0,-102,-98,8,-17,2,-4,13,4,-4,5,2,4,White pawn defends occupied skewered piece; FullThreats detects defense

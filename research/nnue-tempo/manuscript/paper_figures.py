@@ -112,13 +112,13 @@ def promotion_inputs(out):
         select(selection, white=4, ft=1424, oriented_pawn=10, coverage=k)
         for k in classes
     ]
-    byte = [float(r["mean_byte"]) for r in vals]
-    ax.barh(labels, byte, height=0.49, color=[NAVY, TEAL, RUST])
-    ax.set(xlim=(0, 143), xlabel="Mean FT1424 activation (byte)")
+    act_vals = [float(r["mean_byte"]) for r in vals]
+    ax.barh(labels, act_vals, height=0.49, color=[NAVY, TEAL, RUST])
+    ax.set(xlim=(0, 143), xlabel="Mean FT1424 activation [0, 127]")
     ax.set_xticks([0, 32, 64, 96, 127])
     ax.invert_yaxis()
     ax.grid(axis="x", color=GRID, lw=0.6)
-    for idx, x in enumerate(byte):
+    for idx, x in enumerate(act_vals):
         ax.text(x + 2, idx, f"{x:.1f}", va="center", fontsize=7.8)
     panel(bx, "b", "Promotion-channel interventions")
     baseline(bx, "y")
@@ -330,7 +330,7 @@ def skewer_gate(root, out):
         xlim=(-140, 210),
         ylim=(0, 52),
         ylabel="Endpoints per bin (%)",
-        xlabel="H2 unit 2 before clipping (byte scale)",
+        xlabel="H2 unit 2 preactivation (scaled to [0, 127])",
     )
     ax.legend(loc="upper right")
     panel(bx, "b", "Equalizing unit 2 on the matched pairs")
@@ -420,12 +420,13 @@ def knight_fork(out):
     folder = out / "results"
     weights = records(folder, "fork-colocalization")
     effects = records(folder, "fork-controls")
+    phantom = records(folder, "unified-phantom-circuits")
     fig, (ax, bx) = plt.subplots(
         1,
         2,
-        figsize=(7.02, 2.3),
+        figsize=(7.02, 2.58),
         layout="constrained",
-        gridspec_kw={"width_ratios": [0.92, 1.25]},
+        gridspec_kw={"width_ratios": [0.88, 1.32]},
     )
     panel(ax, "a", "Weights align on a common fork square")
     values = sorted(float(r["mean_corr"]) for r in weights)
@@ -451,44 +452,172 @@ def knight_fork(out):
     )
     ax.text(-0.71, 83, "All White-view\nchannels", color=NAVY, fontsize=7.3, va="top")
     ax.text(0.10, 17, "Selected inputs", color=RUST, fontsize=7.3, va="center")
-    panel(bx, "b", "Which first-layer edges carry the decision?")
+    panel(bx, "b", "Fork pathway helps true forks, hurts pinned phantoms")
     baseline(bx)
     panel_rows = [
-        ("Matched rook fork", "matched_R_fork"),
-        ("Outside rook fork", "outside_R_fork"),
-        ("Outside rook, no fork", "outside_R_nonfork"),
-        ("Outside queen fork", "outside_Q_fork"),
+        ("Matched rook fork", "fork-controls", "matched_R_fork"),
+        ("Held-out rook fork", "fork-controls", "outside_R_fork"),
+        ("Held-out rook, no fork", "fork-controls", "outside_R_nonfork"),
+        ("Held-out queen fork", "fork-controls", "outside_Q_fork"),
+        ("Pinned phantom fork", "unified", "pinned_phantom_fork_4p"),
     ]
     for key, through, off, color, marker, label in [
-        ("top8", "fork014", -0.19, NAVY, "o", "H1 units 0, 1, 4"),
+        ("top8", "fork014", -0.20, NAVY, "o", "H1 units 0, 1, 4"),
         ("top8", "complement", 0, RUST, "s", "Other H1 units"),
-        ("activity8", "fork014", 0.19, GRAY, "^", "Activity-matched controls"),
+        ("activity8", "fork014", 0.20, GRAY, "^", "Activity-matched controls"),
     ]:
-        chosen = [
-            select(effects, cohort=cohort, ft_set=key, through=through)
-            for _, cohort in panel_rows
-        ]
+        chosen = []
+        for _, src, cohort in panel_rows:
+            if src == "fork-controls":
+                chosen.append(select(effects, cohort=cohort, ft_set=key, through=through))
+            else:
+                r = select(phantom, cohort=cohort, feature_set=key, route=through)
+                chosen.append(
+                    {
+                        "n": r["n"],
+                        "loss": r["loss"],
+                        "lower": r["loss_lower"],
+                        "upper": r["loss_upper"],
+                    }
+                )
         interval(
             bx,
             [[100 * float(r[c]) for c in ("loss", "lower", "upper")] for r in chosen],
-            np.arange(4) + off,
+            np.arange(len(panel_rows)) + off,
             color,
             marker,
             label=label,
         )
-    sizes = [
-        int(select(effects, cohort=c, ft_set="top8", through="all")["n"])
-        for _, c in panel_rows
-    ]
+    sizes = []
+    for _, src, c in panel_rows:
+        if src == "fork-controls":
+            sizes.append(int(select(effects, cohort=c, ft_set="top8", through="all")["n"]))
+        else:
+            sizes.append(int(select(phantom, cohort=c, feature_set="top8", route="all")["n"]))
     bx.set(
-        yticks=range(4),
-        yticklabels=[f"{a}\n$n$ = {n:,}" for (a, _), n in zip(panel_rows, sizes)],
-        xlabel="Ordering credit lost (pp)",
-        ylim=(3.89, -0.61),
-        xlim=(-2, 23),
+        yticks=range(len(panel_rows)),
+        yticklabels=[f"{a}\n$n$ = {n:,}" for (a, _, _), n in zip(panel_rows, sizes)],
+        xlabel="Ordering credit lost when silencing pathway (pp)",
+        ylim=(4.62, -0.62),
+        xlim=(-6.8, 22.8),
     )
-    bx.legend(loc="lower right", fontsize=7.3, borderaxespad=0.15, labelspacing=0.27)
+    bx.legend(loc="lower right", fontsize=7.2, borderaxespad=0.15, labelspacing=0.27)
     finish(fig, out / "paper-fork.svg")
+
+
+def threats_and_search(out):
+    folder = out / "results"
+    rel_rows = records(folder, "unified-cross-release")
+    search_rows = records(folder, "unified-search-horizons")
+
+    fig = plt.figure(figsize=(7.16, 3.85), layout="constrained")
+    outer = fig.add_gridspec(1, 2, width_ratios=[1.0, 1.22], wspace=0.14)
+
+    # Panel (a): Cross-generation gain (SF18 Big - SF14.1) vs within-SF18 threat ablation (SF18 Big - SF18 NoThreats)
+    ax = fig.add_subplot(outer[0, 0])
+    panel(ax, "a", "SF18 vs. SF14.1 and threat ablation")
+    baseline(ax)
+    cohorts = [
+        ("4p capture-promo", "1ply_capture_promo_4p"),
+        ("4p pinned fork", "1ply_pinned_phantom_fork_4p"),
+        ("4p direct capture", "1ply_direct_capture_4p"),
+        ("4p straight promo", "2ply_straight_promo_4p"),
+        ("4p rook fork", "2ply_rook_fork_4p"),
+        ("4p bishop skewer", "2ply_bishop_skewer_4p"),
+        ("4p queen skewer", "2ply_queen_skewer_4p"),
+        ("5p defended fork", "2ply_pawn_defended_fork_5p"),
+        ("5p defended skewer", "2ply_pawn_defended_skewer_5p"),
+        ("5p counter-promo", "2ply_counter_promo_5p"),
+        ("6p counter-promo", "2ply_counter_promo_6p"),
+    ]
+    selected = [select(rel_rows, cohort=c) for _, c in cohorts]
+    y_pos = np.arange(len(cohorts), dtype=float)
+    interval(
+        ax,
+        [
+            [100 * float(r[k]) for k in ("cross_gen_gain", "cross_gen_lower", "cross_gen_upper")]
+            for r in selected
+        ],
+        y_pos - 0.16,
+        NAVY,
+        "o",
+        label="SF18 Big − SF14.1",
+    )
+    interval(
+        ax,
+        [
+            [100 * float(r[k]) for k in ("threats_gain", "threats_lower", "threats_upper")]
+            for r in selected
+        ],
+        y_pos + 0.16,
+        RUST,
+        "D",
+        label="SF18 Big − NoThreats",
+    )
+    for sep in (2.5, 8.5):
+        ax.axhline(sep, color="#C8D3DA", lw=0.75, ls=":")
+    ax.set(
+        yticks=y_pos,
+        yticklabels=[lbl for lbl, _ in cohorts],
+        ylim=(len(cohorts) - 0.35, -0.65),
+        xlim=(-24, 41),
+        xlabel="Ordering credit difference (pp)",
+    )
+    ax.tick_params(axis="y", labelsize=7.4)
+    ax.legend(loc="lower right", fontsize=6.6, borderaxespad=0.2)
+
+    # Panel (b): 2x2 grid of shallow search horizons
+    inner = outer[0, 1].subgridspec(2, 2, hspace=0.40, wspace=0.24)
+    search_specs = [
+        (0, 0, "b1", "Capture-promo (1p)", "1ply_capture_promo_4p"),
+        (0, 1, "b2", "Bishop skewer (2p)", "2ply_bishop_skewer_4p"),
+        (1, 0, "b3", "5p defended fork", "2ply_pawn_defended_fork_5p"),
+        (1, 1, "b4", "6p counter-promo", "2ply_counter_promo_6p"),
+    ]
+    s_axes = []
+    for r_idx, c_idx, letter, title, cohort in search_specs:
+        bx = fig.add_subplot(inner[r_idx, c_idx])
+        s_axes.append(bx)
+        bx.set_title(f"{letter}  {title}", loc="left", fontsize=7.6, fontweight="bold", pad=5)
+        for release, color, marker, style in [
+            ("SF12", GRAY, "o", "--"),
+            ("SF14.1", TEAL, "s", "-"),
+            ("SF18", NAVY, "^", "-."),
+        ]:
+            rows = [
+                select(search_rows, cohort=cohort, release=release, depth=d)
+                for d in (1, 2, 4, 8)
+            ]
+            rates = [float(rows[0]["static_credit"]), *(float(r["search_credit"]) for r in rows)]
+            bx.plot(
+                range(5),
+                np.array(rates) * 100,
+                marker=marker,
+                linestyle=style,
+                color=color,
+                linewidth=1.15,
+                markersize=3.2,
+                label=release,
+            )
+        bx.set(
+            xticks=range(5),
+            xticklabels=["S", "1", "2", "4", "8"],
+            ylim=(45, 102),
+            yticks=[50, 75, 100],
+        )
+        bx.tick_params(labelsize=7.2)
+        bx.grid(axis="y", color=GRID, linewidth=0.6)
+        if c_idx == 1:
+            bx.tick_params(labelleft=False)
+        if r_idx == 0:
+            bx.tick_params(labelbottom=False)
+        bx.text(0.96, 0.06, f"n={rows[0]['n']}", transform=bx.transAxes, ha="right", fontsize=6.7, color=GRAY)
+    s_axes[0].set_ylabel("Ordering credit (%)", fontsize=7.8)
+    s_axes[2].set_ylabel("Ordering credit (%)", fontsize=7.8)
+    s_axes[2].set_xlabel("Search depth (plies)", fontsize=7.8)
+    s_axes[3].set_xlabel("Search depth (plies)", fontsize=7.8)
+    s_axes[0].legend(loc="lower right", bbox_to_anchor=(0.98, 0.16), fontsize=6.5, handlelength=1.4, labelspacing=0.2)
+    finish(fig, out / "paper-threats-search.svg")
 
 
 def search_depths(out):
@@ -560,6 +689,7 @@ def main(root, out):
     readout_controls(out)
     knight_fork(out)
     search_depths(out)
+    threats_and_search(out)
 
 
 if __name__ == "__main__":

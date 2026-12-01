@@ -118,7 +118,7 @@ L 224.95696 20.102531
      </g>
     </g>
     <g id="text_6">
-     <text style="font-size: 8.5px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #192e3a" x="160.037901" y="170.876864" transform="rotate(-0 160.037901 170.876864)">Mean FT1424 activation (byte)</text>
+     <text style="font-size: 8.5px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #192e3a" x="160.037901" y="170.876864" transform="rotate(-0 160.037901 170.876864)">Mean FT1424 activation [0, 127]</text>
     </g>
    </g>
    <g id="matplotlib.axis_2">
